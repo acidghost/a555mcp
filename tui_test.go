@@ -7,7 +7,9 @@ import (
 	"strings"
 	"testing"
 
+	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/openai/openai-go"
 )
 
@@ -63,7 +65,18 @@ func TestTUIInput(t *testing.T) {
 	}
 }
 
-func TestStdioInitializeRequest(t *testing.T) {
+func TestTUIToolResult(t *testing.T) {
+	m := model{w: 100, viewport: viewport.New(viewport.WithWidth(100), viewport.WithHeight(20))}
+	next, cmd := m.Update([]mcp.CallToolResult{{Content: []mcp.Content{
+		&mcp.TextContent{Text: "Tool reply"},
+	}}})
+	messages := next.(model).messages
+	if cmd == nil || len(messages) != 1 || messages[0].Role != toolRole || messages[0].Content != "Tool reply" {
+		t.Fatal("expected the tool reply to be included in the next LLM request")
+	}
+}
+
+func TestStdioSessionOptions(t *testing.T) {
 	for _, tc := range []struct {
 		name, handshake, wantVersion string
 	}{
@@ -72,11 +85,11 @@ func TestStdioInitializeRequest(t *testing.T) {
 		{"discover", "discover", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			request, err := stdioInitializeRequest(tc.handshake)
+			options, err := stdioSessionOptions(tc.handshake)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got := request.Params.ProtocolVersion; got != tc.wantVersion {
+			if got := options.ProtocolVersion; got != tc.wantVersion {
 				t.Errorf("requested protocol version = %q, want %q", got, tc.wantVersion)
 			}
 		})
