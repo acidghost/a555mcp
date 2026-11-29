@@ -12,17 +12,14 @@ import (
 )
 
 func TestTUIInput(t *testing.T) {
-	config, transport := fRootConfig, http.DefaultClient.Transport
-	t.Cleanup(func() {
-		fRootConfig = config
-		http.DefaultClient.Transport = transport
-	})
-	fRootConfig = filepath.Join(t.TempDir(), "config.json")
-	if err := os.WriteFile(fRootConfig, []byte(`{"llm":{"url":"http://localhost/v1","model":"test"}}`), 0600); err != nil {
+	transport := http.DefaultClient.Transport
+	t.Cleanup(func() { http.DefaultClient.Transport = transport })
+	configPath := filepath.Join(t.TempDir(), "config.json")
+	if err := os.WriteFile(configPath, []byte(`{"llm":{"url":"http://localhost/v1","model":"test"}}`), 0600); err != nil {
 		t.Fatal(err)
 	}
 
-	m, err := NewModel()
+	m, err := NewModel(configPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,17 +84,15 @@ func TestStdioInitializeRequest(t *testing.T) {
 }
 
 func TestRejectUnknownStdioHandshake(t *testing.T) {
-	config := fRootConfig
-	t.Cleanup(func() { fRootConfig = config })
-	fRootConfig = filepath.Join(t.TempDir(), "config.json")
+	configPath := filepath.Join(t.TempDir(), "config.json")
 	data := []byte(`{
 		"llm": {"url": "http://localhost/v1", "model": "test"},
 		"servers": {"fixture": {"command": "no-such-command", "handshake": "typo"}}
 	}`)
-	if err := os.WriteFile(fRootConfig, data, 0600); err != nil {
+	if err := os.WriteFile(configPath, data, 0600); err != nil {
 		t.Fatal(err)
 	}
-	_, err := NewModel()
+	_, err := NewModel(configPath)
 	if err == nil || !strings.Contains(err.Error(), `server "fixture": unknown handshake "typo"`) {
 		t.Fatalf("expected invalid handshake error before launching any server, got %v", err)
 	}
