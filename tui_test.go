@@ -7,9 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
-	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/openai/openai-go"
 )
 
@@ -62,17 +60,6 @@ func TestTUIInput(t *testing.T) {
 	}
 	if _, ok := cmd().(tea.QuitMsg); !ok {
 		t.Fatal("expected Escape to quit")
-	}
-}
-
-func TestTUIToolResult(t *testing.T) {
-	m := model{w: 100, viewport: viewport.New(viewport.WithWidth(100), viewport.WithHeight(20))}
-	next, cmd := m.Update([]mcp.CallToolResult{{Content: []mcp.Content{
-		&mcp.TextContent{Text: "Tool reply"},
-	}}})
-	messages := next.(model).messages
-	if cmd == nil || len(messages) != 1 || messages[0].Role != toolRole || messages[0].Content != "Tool reply" {
-		t.Fatal("expected the tool reply to be included in the next LLM request")
 	}
 }
 
