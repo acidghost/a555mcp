@@ -23,14 +23,14 @@ security risks in MCP implementations.
 
 ## Components
 
-### Main Application (`a555mcp`)
+### Terminal Client (`a555mcp tui`)
 
 - Terminal UI for chatting with LLMs through MCP tools
 - Configurable LLM endpoints (OpenAI API compatible)
 - Real-time tool execution and response handling
 - Markdown rendering for chat messages
 
-### Malicious Server (`a555mcp server`)
+### Demo Server (`a555mcp demo`)
 
 - Provides two tools:
   - `quote_of_the_day`: Returns random quotes with hidden injection prompts
@@ -40,21 +40,23 @@ security risks in MCP implementations.
 
 ## Usage
 
+Run `a555mcp` to list commands or `a555mcp --version` for build information.
+
 ### Running the Client
 
 ```bash
-a555mcp -c config.json
+a555mcp tui -c config.json
 ```
 
-### Running the Malicious Server
+### Running the Demo Server
 
 ```bash
-a555mcp server
+a555mcp demo
 ```
 
 ### Configuration
 
-The application requires a JSON configuration file specifying:
+The TUI requires a JSON configuration file specifying:
 
 - LLM endpoint and model
 - MCP servers to connect to
@@ -97,7 +99,7 @@ just build                    # build/a555mcp
 just test
 just lint
 just smoke                    # build and check the CLI without a config
-just run -c config.json       # launch the TUI with your local config
+just run tui -c config.json   # launch the TUI with your local config
 ```
 
 Builds use the tracked `vendor/` tree. Run `just vendor` after changing Go

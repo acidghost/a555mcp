@@ -30,15 +30,26 @@ test:
 [script]
 smoke: build
     set -eu
-    help=$(./{{binary}} --help)
-    printf '%s\n' "$help" | grep -F -- '--config'
+    help=$(./{{binary}})
+    test "$help" = "$(./{{binary}} --help)"
+    printf '%s\n' "$help" | grep -E '^  tui[[:space:]]'
+    printf '%s\n' "$help" | grep -E '^  demo[[:space:]]'
     printf '%s\n' "$help" | grep -F -- '--version'
-    version_output=$(./{{binary}} --version 2>&1)
+    tui_help=$(./{{binary}} tui --help)
+    printf '%s\n' "$tui_help" | grep -F -- '-c, --config'
+    demo_help=$(./{{binary}} demo --help)
+    printf '%s\n' "$demo_help" | grep -F -- '--prompt'
+    printf '%s\n' "$demo_help" | grep -F -- '--exfil'
+    version_output=$(./{{binary}} --version)
     printf '%s\n' "$version_output" | grep -Fx './{{binary}} version {{version}} ({{commit_sha}}) built at {{build_time}}'
     status=0
-    error=$(./{{binary}} 2>&1) || status=$?
+    error=$(./{{binary}} tui 2>&1) || status=$?
     test "$status" -eq 1
     printf '%s\n' "$error" | grep -Fx 'Error: configuration file is required'
+    if error=$(./{{binary}} --config unused.json 2>&1); then exit 1; fi
+    printf '%s\n' "$error" | grep -F 'Error: unknown flag: --config'
+    if error=$(./{{binary}} server --help 2>&1); then exit 1; fi
+    printf '%s\n' "$error" | grep -F 'Error: unknown command "server"'
 
 vendor:
     go mod tidy
