@@ -59,7 +59,9 @@ The application requires a JSON configuration file specifying:
 - LLM endpoint and model
 - MCP servers to connect to
 
-Look at the `config-example.json` file for an example configuration.
+See `config-example.json` for an example. For stdio servers launched with
+Docker or Podman, pass `-i` without `-t`: a pseudo-TTY can echo JSON-RPC
+requests back to the client.
 
 ## Security Research Purpose
 

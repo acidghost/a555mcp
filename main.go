@@ -334,7 +334,8 @@ func NewModel() (model, error) {
 		log := log.With("server", name)
 
 		initRequest := mcp.InitializeRequest{}
-		initRequest.Params.ProtocolVersion = mcp.LATEST_PROTOCOL_VERSION
+		// Keep the TUI's initialize-first handshake for older stdio servers.
+		initRequest.Params.ProtocolVersion = mcp.ProtocolVersion20250618
 		initRequest.Params.ClientInfo = mcp.Implementation{
 			Name:    "a555mcp",
 			Version: buildVersion,

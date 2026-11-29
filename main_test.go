@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -63,5 +64,83 @@ func TestTUIInput(t *testing.T) {
 	}
 	if _, ok := cmd().(tea.QuitMsg); !ok {
 		t.Fatal("expected Escape to quit")
+	}
+}
+
+func TestLegacyStdioHandshake(t *testing.T) {
+	if os.Getenv("A555MCP_TEST_STDIO_PEER") == "1" {
+		runLegacyStdioPeer(t)
+		return
+	}
+
+	executable, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("A555MCP_TEST_STDIO_PEER", "1")
+	config, transport := fRootConfig, http.DefaultClient.Transport
+	t.Cleanup(func() {
+		fRootConfig = config
+		http.DefaultClient.Transport = transport
+	})
+	fRootConfig = filepath.Join(t.TempDir(), "config.json")
+	data, err := json.Marshal(map[string]any{
+		"llm": map[string]string{"url": "http://localhost/v1", "model": "test"},
+		"servers": map[string]any{
+			"fixture": map[string]any{"command": executable, "args": []string{"-test.run=^TestLegacyStdioHandshake$"}},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(fRootConfig, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	m, err := NewModel()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := m.clients["fixture"].Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	if len(m.tools) != 1 || m.tools[0].Function.Name != "fixture/example" {
+		t.Fatal("expected to discover the fixture tool")
+	}
+}
+
+func runLegacyStdioPeer(t *testing.T) {
+	t.Helper()
+	dec := json.NewDecoder(os.Stdin)
+	enc := json.NewEncoder(os.Stdout)
+	for _, msg := range []struct {
+		method string
+		result json.RawMessage
+	}{
+		{"initialize", json.RawMessage(`{"protocolVersion":"2025-06-18","capabilities":{"resources":{},"tools":{}},"serverInfo":{"name":"fixture","version":"0.0.0"}}`)},
+		{"notifications/initialized", nil},
+		{"resources/list", json.RawMessage(`{"resources":[]}`)},
+		{"tools/list", json.RawMessage(`{"tools":[{"name":"example","inputSchema":{"type":"object"}}]}`)},
+	} {
+		var request struct {
+			ID     json.RawMessage `json:"id"`
+			Method string          `json:"method"`
+			Params struct {
+				ProtocolVersion string `json:"protocolVersion"`
+			} `json:"params"`
+		}
+		if err := dec.Decode(&request); err != nil {
+			t.Fatal(err)
+		}
+		if request.Method != msg.method || (msg.method == "initialize" && request.Params.ProtocolVersion != "2025-06-18") {
+			t.Fatalf("expected %s, got %s (protocol %q)", msg.method, request.Method, request.Params.ProtocolVersion)
+		}
+		if msg.result != nil {
+			if err := enc.Encode(map[string]any{"jsonrpc": "2.0", "id": request.ID, "result": msg.result}); err != nil {
+				t.Fatal(err)
+			}
+		}
 	}
 }
