@@ -1,0 +1,18 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "local>acidghost/renovate-config",
+    "local>acidghost/renovate-config:approve(digest)",
+    "local>acidghost/renovate-config:approve(patch)",
+    "local>acidghost/renovate-config:approve(minor)"
+  ],
+  "automerge": false,
+  "packageRules": [
+    {
+      "description": "Keep the module's minimum Go version separate from the mise toolchain",
+      "matchManagers": ["gomod"],
+      "matchDepTypes": ["golang"],
+      "enabled": false
+    }
+  ]
+}

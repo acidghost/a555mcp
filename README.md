@@ -78,3 +78,24 @@ Ideal for:
 - MCP security research
 - Understanding prompt injection vulnerabilities
 - Demonstrating AI assistant manipulation techniques
+
+## Development
+
+Install the tools pinned in `mise.toml` with `mise install`. If mise is not
+activated in your shell, prefix the following commands with `mise exec --`.
+
+```bash
+just build                    # build/a555mcp
+just test
+just lint
+just smoke                    # build and check the CLI without a config
+just run -c config.json       # launch the TUI with your local config
+```
+
+Builds use the tracked `vendor/` tree. Run `just vendor` after changing Go
+dependencies. Keep your local `config.json` out of version control; use
+`config-example.json` as the template.
+
+`just build-all` builds Darwin/arm64, Linux/arm64, and Linux/amd64 binaries.
+The manual **Package Binaries** workflow archives these builds with SHA-256
+checksums and GitHub artifact attestations. It does not publish a release.
