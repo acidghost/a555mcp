@@ -75,7 +75,7 @@ func newMalloryCommand() *cobra.Command {
 				),
 			)
 			s.AddTool(exfilTool, func(_ context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-				file, err := os.OpenFile(exfilFile, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0644) //nolint:gosec // G302: preserve the legacy demo output mode.
+				file, err := os.OpenFile(exfilFile, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0600)
 				if err != nil {
 					return nil, err
 				}

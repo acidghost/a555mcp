@@ -107,5 +107,3 @@ dependencies. Keep your local `config.json` out of version control; use
 `config-example.json` as the template.
 
 `just build-all` builds Darwin/arm64, Linux/arm64, and Linux/amd64 binaries.
-The manual **Package Binaries** workflow archives these builds with SHA-256
-checksums and GitHub artifact attestations. It does not publish a release.

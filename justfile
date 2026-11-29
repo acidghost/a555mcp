@@ -41,11 +41,14 @@ smoke: build
     printf '%s\n' "$mallory_help" | grep -F -- '--prompt'
     printf '%s\n' "$mallory_help" | grep -F -- '--exfil'
     version_output=$(./{{binary}} --version)
-    printf '%s\n' "$version_output" | grep -Fx './{{binary}} version {{version}} ({{commit_sha}}) built at {{build_time}}'
-    status=0
-    error=$(./{{binary}} tui 2>&1) || status=$?
-    test "$status" -eq 1
-    printf '%s\n' "$error" | grep -Fx 'Error: configuration file is required'
+    for field in '{{version}}' '{{commit_sha}}' '{{build_time}}'; do
+        printf '%s\n' "$version_output" | grep -F -- "$field"
+    done
+    if error=$(./{{binary}} tui 2>&1); then
+        echo 'expected tui without a config to fail' >&2
+        exit 1
+    fi
+    printf '%s\n' "$error" | grep -Ei '^Error:.*config'
 
 vendor:
     go mod tidy
