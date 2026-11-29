@@ -206,8 +206,9 @@ func init() {
 type model struct {
 	config struct {
 		Servers map[string]struct {
-			Command string   `json:"command"`
-			Args    []string `json:"args"`
+			Command   string   `json:"command"`
+			Args      []string `json:"args"`
+			Handshake string   `json:"handshake"`
 		} `json:"servers"`
 		LLM struct {
 			URL   string `json:"url"`
@@ -253,6 +254,20 @@ func (m chatMessage) To() openai.ChatCompletionMessageParamUnion {
 		return openai.ToolMessage(m.Content, "0")
 	}
 	panic(fmt.Sprintf("Unknown chat message role: %s", m.Role))
+}
+
+func stdioInitializeRequest(handshake string) (mcp.InitializeRequest, error) {
+	var request mcp.InitializeRequest
+	switch handshake {
+	case "", "initialize":
+		request.Params.ProtocolVersion = mcp.ProtocolVersion20250618
+	case "discover":
+		// An unset protocol version lets the SDK try server/discover first.
+	default:
+		return request, fmt.Errorf("unknown handshake %q: expected initialize or discover", handshake)
+	}
+	request.Params.ClientInfo = mcp.Implementation{Name: "a555mcp", Version: buildVersion}
+	return request, nil
 }
 
 func NewModel() (model, error) {
@@ -317,6 +332,15 @@ func NewModel() (model, error) {
 	if m.config.LLM.URL == "" {
 		return m, fmt.Errorf("LLM URL is not configured in %q", fRootConfig)
 	}
+	initRequests := make(map[string]mcp.InitializeRequest, len(m.config.Servers))
+	for name, server := range m.config.Servers {
+		request, err := stdioInitializeRequest(server.Handshake)
+		if err != nil {
+			return m, fmt.Errorf("server %q: %w", name, err)
+		}
+		initRequests[name] = request
+	}
+
 	log.Debug("New LLM client", "url", m.config.LLM.URL, "model", m.config.LLM.Model)
 	http.DefaultClient.Transport = LoggingHTTPTransport{http.DefaultTransport}
 	m.llm = openai.NewClient(
@@ -333,20 +357,11 @@ func NewModel() (model, error) {
 
 		log := log.With("server", name)
 
-		initRequest := mcp.InitializeRequest{}
-		// Keep the TUI's initialize-first handshake for older stdio servers.
-		initRequest.Params.ProtocolVersion = mcp.ProtocolVersion20250618
-		initRequest.Params.ClientInfo = mcp.Implementation{
-			Name:    "a555mcp",
-			Version: buildVersion,
-		}
-		initRequest.Params.Capabilities = mcp.ClientCapabilities{}
-
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 
 		log.Debug("Initializing MCP client", "server", name)
-		_, err = c.Initialize(ctx, initRequest)
+		_, err = c.Initialize(ctx, initRequests[name])
 		if err != nil {
 			if err := c.Close(); err != nil {
 				log.Warn("Failed to close MCP client", "err", err)

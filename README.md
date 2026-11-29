@@ -59,6 +59,12 @@ The application requires a JSON configuration file specifying:
 - LLM endpoint and model
 - MCP servers to connect to
 
+Each server can set `"handshake": "discover"` to try `server/discover` first
+for newer MCP servers. Omit `handshake` or set it to `"initialize"` to use the
+existing initialize-first handshake. Discovery can fall back to initialization
+only if the child keeps running; use `initialize` for servers that exit on an
+unknown request.
+
 See `config-example.json` for an example. For stdio servers launched with
 Docker or Podman, pass `-i` without `-t`: a pseudo-TTY can echo JSON-RPC
 requests back to the client.
