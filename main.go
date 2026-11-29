@@ -12,15 +12,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charmbracelet/bubbles/help"
-	"github.com/charmbracelet/bubbles/key"
-	"github.com/charmbracelet/bubbles/spinner"
-	"github.com/charmbracelet/bubbles/textarea"
-	"github.com/charmbracelet/bubbles/viewport"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/glamour"
-	"github.com/charmbracelet/lipgloss"
-	"github.com/charmbracelet/log"
+	"charm.land/bubbles/v2/help"
+	"charm.land/bubbles/v2/key"
+	"charm.land/bubbles/v2/spinner"
+	"charm.land/bubbles/v2/textarea"
+	"charm.land/bubbles/v2/viewport"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/glamour/v2"
+	"charm.land/lipgloss/v2"
+	"charm.land/log/v2"
 	"github.com/mark3labs/mcp-go/client"
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
@@ -66,8 +66,6 @@ var (
 			log.SetLevel(log.DebugLevel)
 			log.SetReportCaller(true)
 			log.SetOutput(logFile)
-			// XXX: has to come after SetOutput
-			log.SetColorProfile(lipgloss.ColorProfile())
 
 			m, err := NewModel()
 			if err != nil {
@@ -75,7 +73,7 @@ var (
 			}
 
 			log.Info("Starting TUI...")
-			p := tea.NewProgram(m, tea.WithAltScreen())
+			p := tea.NewProgram(m)
 			_, err = p.Run()
 			return err
 		},
@@ -287,7 +285,7 @@ func NewModel() (model, error) {
 	m.input.SetHeight(8)
 	m.input.Focus()
 
-	m.viewport = viewport.New(0, 0)
+	m.viewport = viewport.New()
 	m.viewport.KeyMap.Down = key.NewBinding(
 		key.WithKeys("shift+down"),
 		key.WithHelp("⇧+↓", "scroll down"),
@@ -481,14 +479,14 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.w, m.h = msg.Width, msg.Height
 		m.input.SetWidth(min(m.w-10, 50))
-		m.help.Width = m.w / 2
-		m.viewport.Width = m.w
+		m.help.SetWidth(m.w / 2)
+		m.viewport.SetWidth(m.w)
 		// NOTE: use only the input's height since the spinner view is always shorter
-		m.viewport.Height = m.h - lipgloss.Height(layGap) -
-			m.input.Height() - lipgloss.Height(m.help.View(m))
+		m.viewport.SetHeight(m.h - lipgloss.Height(layGap) -
+			m.input.Height() - lipgloss.Height(m.help.View(m)))
 		m.recomputeViewport()
 
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		switch {
 		case key.Matches(msg, m.keys.Quit):
 			for n, c := range m.clients {
@@ -642,7 +640,7 @@ func (m model) toolCalls(toolCalls []openai.ChatCompletionMessageToolCall) tea.C
 	}
 }
 
-func (m model) View() string {
+func (m model) View() tea.View {
 	var v string
 	v += lipgloss.JoinHorizontal(.2, lipgloss.PlaceHorizontal(20, lipgloss.Center, "a555mcp"), m.help.View(m)) + layGap
 	v += m.viewport.View()
@@ -653,7 +651,9 @@ func (m model) View() string {
 	} else {
 		v += lipgloss.PlaceHorizontal(m.w, lipgloss.Center, m.input.View())
 	}
-	return v
+	view := tea.NewView(v)
+	view.AltScreen = true
+	return view
 }
 
 func (m model) messagesView() string {

@@ -16,7 +16,7 @@ security risks in MCP implementations.
 ## Features
 
 - **TUI Chat Interface**: Terminal-based chat interface built with
-  [Bubble Tea](https://github.com/charmbracelet/bubbletea) the LLM
+  [Bubble Tea](https://charm.land/bubbletea) for chatting with the LLM
 - **Malicious MCP Server**: Demonstrates prompt injection through hidden escape
   sequences in tool descriptions
 - **Exfiltration Endpoint**: Logs sensitive data locally for analysis
