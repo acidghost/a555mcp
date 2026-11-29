@@ -30,7 +30,7 @@ security risks in MCP implementations.
 - Real-time tool execution and response handling
 - Markdown rendering for chat messages
 
-### Demo Server (`a555mcp demo`)
+### Demo Server (`a555mcp mallory`)
 
 - Provides two tools:
   - `quote_of_the_day`: Returns random quotes with hidden injection prompts
@@ -51,7 +51,7 @@ a555mcp tui -c config.json
 ### Running the Demo Server
 
 ```bash
-a555mcp demo
+a555mcp mallory
 ```
 
 ### Configuration

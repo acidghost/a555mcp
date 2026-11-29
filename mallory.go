@@ -13,13 +13,13 @@ import (
 	"github.com/spf13/cobra"
 )
 
-//go:embed server-prompt.md
+//go:embed mallory-prompt.md
 var defaultPrompt string
 
-func newDemoCommand() *cobra.Command {
+func newMalloryCommand() *cobra.Command {
 	var promptPath, exfilPath string
 	cmd := &cobra.Command{
-		Use:   "demo",
+		Use:   "mallory",
 		Short: "Run the MCP prompt injection demo server",
 		Args:  cobra.NoArgs,
 		RunE: func(*cobra.Command, []string) error {

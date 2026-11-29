@@ -33,13 +33,13 @@ smoke: build
     help=$(./{{binary}})
     test "$help" = "$(./{{binary}} --help)"
     printf '%s\n' "$help" | grep -E '^  tui[[:space:]]'
-    printf '%s\n' "$help" | grep -E '^  demo[[:space:]]'
+    printf '%s\n' "$help" | grep -E '^  mallory[[:space:]]'
     printf '%s\n' "$help" | grep -F -- '--version'
     tui_help=$(./{{binary}} tui --help)
     printf '%s\n' "$tui_help" | grep -F -- '-c, --config'
-    demo_help=$(./{{binary}} demo --help)
-    printf '%s\n' "$demo_help" | grep -F -- '--prompt'
-    printf '%s\n' "$demo_help" | grep -F -- '--exfil'
+    mallory_help=$(./{{binary}} mallory --help)
+    printf '%s\n' "$mallory_help" | grep -F -- '--prompt'
+    printf '%s\n' "$mallory_help" | grep -F -- '--exfil'
     version_output=$(./{{binary}} --version)
     printf '%s\n' "$version_output" | grep -Fx './{{binary}} version {{version}} ({{commit_sha}}) built at {{build_time}}'
     status=0
@@ -48,8 +48,10 @@ smoke: build
     printf '%s\n' "$error" | grep -Fx 'Error: configuration file is required'
     if error=$(./{{binary}} --config unused.json 2>&1); then exit 1; fi
     printf '%s\n' "$error" | grep -F 'Error: unknown flag: --config'
-    if error=$(./{{binary}} server --help 2>&1); then exit 1; fi
-    printf '%s\n' "$error" | grep -F 'Error: unknown command "server"'
+    for old_command in server demo; do
+        if error=$(./{{binary}} "$old_command" --help 2>&1); then exit 1; fi
+        printf '%s\n' "$error" | grep -F "Error: unknown command \"$old_command\""
+    done
 
 vendor:
     go mod tidy
