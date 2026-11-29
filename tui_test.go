@@ -63,7 +63,7 @@ func TestTUIInput(t *testing.T) {
 	}
 }
 
-func TestStdioInitializeRequest(t *testing.T) {
+func TestStdioSessionOptions(t *testing.T) {
 	for _, tc := range []struct {
 		name, handshake, wantVersion string
 	}{
@@ -72,11 +72,11 @@ func TestStdioInitializeRequest(t *testing.T) {
 		{"discover", "discover", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			request, err := stdioInitializeRequest(tc.handshake)
+			options, err := stdioSessionOptions(tc.handshake)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got := request.Params.ProtocolVersion; got != tc.wantVersion {
+			if got := options.ProtocolVersion; got != tc.wantVersion {
 				t.Errorf("requested protocol version = %q, want %q", got, tc.wantVersion)
 			}
 		})

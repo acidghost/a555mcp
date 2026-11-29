@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"os/exec"
 	"strings"
 	"time"
 
@@ -20,8 +21,7 @@ import (
 	"charm.land/glamour/v2"
 	"charm.land/lipgloss/v2"
 	"charm.land/log/v2"
-	"github.com/mark3labs/mcp-go/client"
-	"github.com/mark3labs/mcp-go/mcp"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/openai/openai-go"
 	oaiOpts "github.com/openai/openai-go/option"
 	"github.com/spf13/cobra"
@@ -69,6 +69,8 @@ func newTUICommand() *cobra.Command {
 				return err
 			}
 
+			defer m.closeClients()
+
 			log.Info("Starting TUI...")
 			p := tea.NewProgram(m)
 			_, err = p.Run()
@@ -92,7 +94,7 @@ type model struct {
 		} `json:"llm"`
 	}
 
-	clients map[string]client.MCPClient
+	clients map[string]*mcp.ClientSession
 	llm     openai.Client
 
 	w, h      int
@@ -132,18 +134,16 @@ func (m chatMessage) To() openai.ChatCompletionMessageParamUnion {
 	panic(fmt.Sprintf("Unknown chat message role: %s", m.Role))
 }
 
-func stdioInitializeRequest(handshake string) (mcp.InitializeRequest, error) {
-	var request mcp.InitializeRequest
+func stdioSessionOptions(handshake string) (mcp.ClientSessionOptions, error) {
 	switch handshake {
 	case "", "initialize":
-		request.Params.ProtocolVersion = mcp.ProtocolVersion20250618
+		return mcp.ClientSessionOptions{ProtocolVersion: "2025-06-18"}, nil
 	case "discover":
 		// An unset protocol version lets the SDK try server/discover first.
+		return mcp.ClientSessionOptions{}, nil
 	default:
-		return request, fmt.Errorf("unknown handshake %q: expected initialize or discover", handshake)
+		return mcp.ClientSessionOptions{}, fmt.Errorf("unknown handshake %q: expected initialize or discover", handshake)
 	}
-	request.Params.ClientInfo = mcp.Implementation{Name: "a555mcp", Version: buildVersion}
-	return request, nil
 }
 
 func NewModel(configPath string) (model, error) {
@@ -208,13 +208,13 @@ func NewModel(configPath string) (model, error) {
 	if m.config.LLM.URL == "" {
 		return m, fmt.Errorf("LLM URL is not configured in %q", configPath)
 	}
-	initRequests := make(map[string]mcp.InitializeRequest, len(m.config.Servers))
+	sessionOptions := make(map[string]mcp.ClientSessionOptions, len(m.config.Servers))
 	for name, server := range m.config.Servers {
-		request, err := stdioInitializeRequest(server.Handshake)
+		options, err := stdioSessionOptions(server.Handshake)
 		if err != nil {
 			return m, fmt.Errorf("server %q: %w", name, err)
 		}
-		initRequests[name] = request
+		sessionOptions[name] = options
 	}
 
 	log.Debug("New LLM client", "url", m.config.LLM.URL, "model", m.config.LLM.Model)
@@ -224,64 +224,62 @@ func NewModel(configPath string) (model, error) {
 		oaiOpts.WithHTTPClient(http.DefaultClient),
 	)
 
-	m.clients = make(map[string]client.MCPClient)
+	m.clients = make(map[string]*mcp.ClientSession, len(m.config.Servers))
 	for name, server := range m.config.Servers {
-		c, err := client.NewStdioMCPClient(server.Command, nil, server.Args...)
-		if err != nil {
-			return m, fmt.Errorf("failed to create client for server %q: %w", name, err)
-		}
-
-		log := log.With("server", name)
-
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		defer cancel()
-
-		log.Debug("Initializing MCP client", "server", name)
-		_, err = c.Initialize(ctx, initRequests[name])
-		if err != nil {
-			if err := c.Close(); err != nil {
-				log.Warn("Failed to close MCP client", "err", err)
-			}
-			for _, c := range m.clients {
-				if err := c.Close(); err != nil {
-					log.Warn("Failed to close other MCP client", "err", err)
-				}
-			}
+		if err := m.connectServer(name, server.Command, server.Args, sessionOptions[name]); err != nil {
+			m.closeClients()
 			return m, fmt.Errorf("failed to initialize MCP client for %s: %w", name, err)
-		}
-		m.clients[name] = c
-
-		resources, err := c.ListResources(ctx, mcp.ListResourcesRequest{})
-		if err == nil {
-			log.Debug("Gathering resources")
-			for _, res := range resources.Resources {
-				log.Info(
-					"New resource",
-					"resource", res.Name,
-					"desc", ellipsis(res.Description, 40),
-				)
-			}
-		} else {
-			log.Error("Listing resources", "err", err)
-		}
-
-		tools, err := c.ListTools(ctx, mcp.ListToolsRequest{})
-		if err == nil {
-			log.Debug("Gathering tools")
-			for _, tool := range tools.Tools {
-				log.Info(
-					"New tool",
-					"tool", tool.Name,
-					"desc", ellipsis(tool.Description, 40),
-				)
-				m.tools = append(m.tools, mcpToolToLLM(name, tool))
-			}
-		} else {
-			log.Error("Listing tools", "err", err)
 		}
 	}
 
 	return m, nil
+}
+
+func (m *model) connectServer(name, command string, args []string, options mcp.ClientSessionOptions) error {
+	log := log.With("server", name)
+	client := mcp.NewClient(&mcp.Implementation{Name: "a555mcp", Version: buildVersion}, &mcp.ClientOptions{
+		Capabilities:   &mcp.ClientCapabilities{},
+		MultiRoundTrip: &mcp.MultiRoundTripOptions{Disabled: true},
+	})
+	// CommandTransport owns the child lifetime; the deadline applies to startup requests.
+	cmd := exec.Command(command, args...) //nolint:gosec // G204: argv is explicitly selected in the TUI config.
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+
+	log.Debug("Initializing MCP client")
+	session, err := client.Connect(ctx, &mcp.CommandTransport{Command: cmd}, &options)
+	if err != nil {
+		return err
+	}
+	m.clients[name] = session
+
+	for res, err := range session.Resources(ctx, nil) {
+		if err != nil {
+			log.Error("Listing resources", "err", err)
+			break
+		}
+		log.Info("New resource", "resource", res.Name, "desc", ellipsis(res.Description, 40))
+	}
+
+	var tools []openai.ChatCompletionToolParam
+	for tool, err := range session.Tools(ctx, nil) {
+		if err != nil {
+			log.Error("Listing tools", "err", err)
+			return nil
+		}
+		log.Info("New tool", "tool", tool.Name, "desc", ellipsis(tool.Description, 40))
+		tools = append(tools, mcpToolToLLM(name, tool))
+	}
+	m.tools = append(m.tools, tools...)
+	return nil
+}
+
+func (m model) closeClients() {
+	for name, session := range m.clients {
+		if err := session.Close(); err != nil {
+			log.Warn("Failed to close MCP client", "server", name, "err", err)
+		}
+	}
 }
 
 // LoggingHTTPTransport is a custom HTTP transport that logs requests and responses.
@@ -330,17 +328,14 @@ func (t LoggingHTTPTransport) RoundTrip(req *http.Request) (*http.Response, erro
 	return resp, nil
 }
 
-func mcpToolToLLM(serverName string, tool mcp.Tool) openai.ChatCompletionToolParam {
+func mcpToolToLLM(serverName string, tool *mcp.Tool) openai.ChatCompletionToolParam {
+	schema, _ := tool.InputSchema.(map[string]any)
 	namespacedName := fmt.Sprintf("%s/%s", serverName, tool.Name)
 	return openai.ChatCompletionToolParam{
 		Function: openai.FunctionDefinitionParam{
 			Name:        namespacedName,
 			Description: openai.String(tool.Description),
-			Parameters: openai.FunctionParameters{
-				"type":       tool.InputSchema.Type,
-				"required":   tool.InputSchema.Required,
-				"properties": tool.InputSchema.Properties,
-			},
+			Parameters:  openai.FunctionParameters(schema),
 		},
 	}
 }
@@ -381,11 +376,6 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyPressMsg:
 		switch {
 		case key.Matches(msg, m.keys.Quit):
-			for n, c := range m.clients {
-				if err := c.Close(); err != nil {
-					log.Error("Failed to close MCP client", "server", n, "err", err)
-				}
-			}
 			return m, tea.Quit
 		case key.Matches(msg, m.keys.Enter):
 			if !m.isLoading && m.input.Value() != "" {
@@ -441,9 +431,9 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			content := make([]string, 0, len(toolRes.Content))
 			for _, c := range toolRes.Content {
 				switch v := c.(type) {
-				case mcp.TextContent:
+				case *mcp.TextContent:
 					content = append(content, v.Text)
-				case mcp.ImageContent, mcp.AudioContent, mcp.EmbeddedResource:
+				case *mcp.ImageContent, *mcp.AudioContent, *mcp.EmbeddedResource:
 					log.Debug("Ignoring non-text content in tool call result", "content", c)
 				}
 			}
@@ -511,17 +501,14 @@ func (m model) toolCalls(toolCalls []openai.ChatCompletionMessageToolCall) tea.C
 				log.Error("No client", "server", serverName)
 				continue
 			}
-			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-			defer cancel()
-			toolReq := mcp.CallToolRequest{}
-			toolReq.Params.Name = toolName
 			args := make(map[string]any)
 			if err := json.Unmarshal([]byte(toolCall.Function.Arguments), &args); err != nil {
 				log.Error("Failed to unmarshal tool call arguments", "err", err, "args", toolCall.Function.Arguments)
 				continue
 			}
-			toolReq.Params.Arguments = args
-			toolRes, err := c.CallTool(ctx, toolReq)
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			toolRes, err := c.CallTool(ctx, &mcp.CallToolParams{Name: toolName, Arguments: args})
+			cancel()
 			if err != nil {
 				log.Error("Failed to call tool", "err", err)
 				return nil
