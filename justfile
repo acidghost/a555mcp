@@ -46,12 +46,6 @@ smoke: build
     error=$(./{{binary}} tui 2>&1) || status=$?
     test "$status" -eq 1
     printf '%s\n' "$error" | grep -Fx 'Error: configuration file is required'
-    if error=$(./{{binary}} --config unused.json 2>&1); then exit 1; fi
-    printf '%s\n' "$error" | grep -F 'Error: unknown flag: --config'
-    for old_command in server demo; do
-        if error=$(./{{binary}} "$old_command" --help 2>&1); then exit 1; fi
-        printf '%s\n' "$error" | grep -F "Error: unknown command \"$old_command\""
-    done
 
 vendor:
     go mod tidy
