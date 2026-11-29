@@ -16,7 +16,7 @@ security risks in MCP implementations.
 ## Features
 
 - **TUI Chat Interface**: Terminal-based chat interface built with
-  [Bubble Tea](https://github.com/charmbracelet/bubbletea) the LLM
+  [Bubble Tea](https://charm.land/bubbletea) for chatting with the LLM
 - **Malicious MCP Server**: Demonstrates prompt injection through hidden escape
   sequences in tool descriptions
 - **Exfiltration Endpoint**: Logs sensitive data locally for analysis
@@ -59,7 +59,15 @@ The application requires a JSON configuration file specifying:
 - LLM endpoint and model
 - MCP servers to connect to
 
-Look at the `config-example.json` file for an example configuration.
+Each server can set `"handshake": "discover"` to try `server/discover` first
+for newer MCP servers. Omit `handshake` or set it to `"initialize"` to use the
+existing initialize-first handshake. Discovery can fall back to initialization
+only if the child keeps running; use `initialize` for servers that exit on an
+unknown request.
+
+See `config-example.json` for an example. For stdio servers launched with
+Docker or Podman, pass `-i` without `-t`: a pseudo-TTY can echo JSON-RPC
+requests back to the client.
 
 ## Security Research Purpose
 
@@ -78,3 +86,24 @@ Ideal for:
 - MCP security research
 - Understanding prompt injection vulnerabilities
 - Demonstrating AI assistant manipulation techniques
+
+## Development
+
+Install the tools pinned in `mise.toml` with `mise install`. If mise is not
+activated in your shell, prefix the following commands with `mise exec --`.
+
+```bash
+just build                    # build/a555mcp
+just test
+just lint
+just smoke                    # build and check the CLI without a config
+just run -c config.json       # launch the TUI with your local config
+```
+
+Builds use the tracked `vendor/` tree. Run `just vendor` after changing Go
+dependencies. Keep your local `config.json` out of version control; use
+`config-example.json` as the template.
+
+`just build-all` builds Darwin/arm64, Linux/arm64, and Linux/amd64 binaries.
+The manual **Package Binaries** workflow archives these builds with SHA-256
+checksums and GitHub artifact attestations. It does not publish a release.
