@@ -38,7 +38,7 @@ func main() {
 		}
 		return &mcp.CallToolResult{
 			Content:           []mcp.Content{&mcp.TextContent{Text: string(args.Value)}},
-			StructuredContent: map[string]string{"value": string(args.Value)},
+			StructuredContent: map[string]json.RawMessage{"value": args.Value},
 			IsError:           args.Fail,
 		}, nil
 	})

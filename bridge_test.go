@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -45,6 +46,29 @@ func TestBridge(t *testing.T) {
 		if err != nil || tools["echo"] == nil || tools["aaa_hidden"] == nil {
 			t.Fatalf("stdio catalog = %v, %v", tools, err)
 		}
+
+		bridge, err := newBridgeServer(ctx, fixtureCallTimeout, s, tools, []string{"echo"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/mcp", strings.NewReader(
+			`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"echo","arguments":{"value":9007199254740993}}}`))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Accept", "application/json, text/event-stream")
+		req.Header.Set("MCP-Protocol-Version", "2025-06-18")
+		response := httptest.NewRecorder()
+		newBridgeHTTPHandler(bridge).ServeHTTP(response, req)
+		var body struct {
+			Result struct {
+				StructuredContent map[string]json.RawMessage `json:"structuredContent"`
+			} `json:"result"`
+		}
+		if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil || response.Code != http.StatusOK {
+			t.Fatalf("HTTP tool result = %d %s (decode error: %v)", response.Code, response.Body, err)
+		}
+		if got := string(body.Result.StructuredContent["value"]); got != "9007199254740993" {
+			t.Fatalf("integer on the wire = %q, want 9007199254740993", got)
+		}
 	})
 
 	t.Run("filtered catalog and calls", func(t *testing.T) {
@@ -75,9 +99,11 @@ func TestBridge(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		value, ok := result.StructuredContent.(map[string]any)
-		if !ok || value["value"] != "9007199254740993" || !result.IsError || len(result.Content) != 1 {
-			t.Fatalf("tool result lost content, precision or error status: %+v", result)
+		if result.StructuredContent == nil || !result.IsError || len(result.Content) != 1 {
+			t.Fatalf("tool result lost content or error status: %+v", result)
+		}
+		if text, ok := result.Content[0].(*mcp.TextContent); !ok || text.Text != "9007199254740993" {
+			t.Fatalf("tool did not receive the exact argument: %v", result.Content)
 		}
 
 		if _, err := s.CallTool(ctx, &mcp.CallToolParams{Name: "echo", Arguments: map[string]string{"value": "block"}}); err == nil || !strings.Contains(err.Error(), "deadline exceeded") {

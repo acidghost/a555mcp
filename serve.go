@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
@@ -22,6 +23,7 @@ import (
 const (
 	bridgeStartupTimeout = 15 * time.Second
 	bridgeCallTimeout    = 30 * time.Second
+	bridgeWriteTimeout   = 5 * time.Second
 	bridgeDrainTimeout   = 5 * time.Second
 	bridgeChildGrace     = time.Second
 )
@@ -143,15 +145,19 @@ func serveBridge(parent context.Context, listener net.Listener, child *exec.Cmd,
 	if err := startup.Err(); err != nil {
 		return shutdownReason(ctx, fmt.Errorf("start MCP bridge: %w", err))
 	}
-	endpoint.Store(mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return bridge }, &mcp.StreamableHTTPOptions{
-		Stateless:                    true,
-		JSONResponse:                 true,
-		PropagateRequestCancellation: true,
-	}))
+	endpoint.Store(newBridgeHTTPHandler(bridge))
 	finishStartup()
 	log.Info("MCP bridge ready")
 	<-ctx.Done()
 	return shutdownReason(ctx, nil)
+}
+
+func newBridgeHTTPHandler(server *mcp.Server) *mcp.StreamableHTTPHandler {
+	return mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server }, &mcp.StreamableHTTPOptions{
+		Stateless:                    true,
+		JSONResponse:                 true,
+		PropagateRequestCancellation: true,
+	})
 }
 
 func shutdownReason(ctx context.Context, fallback error) error {
@@ -165,8 +171,6 @@ func shutdownReason(ctx context.Context, fallback error) error {
 	return fallback
 }
 
-// A stuck stdio write cannot be interrupted by the SDK's request context.
-// Kill the child if a write stalls: after a partial write the stream is unusable.
 type bridgeCommandTransport struct{ mcp.CommandTransport }
 
 func (t bridgeCommandTransport) Connect(ctx context.Context) (mcp.Connection, error) {
@@ -177,21 +181,49 @@ func (t bridgeCommandTransport) Connect(ctx context.Context) (mcp.Connection, er
 	if err != nil {
 		return nil, err
 	}
-	return bridgeCommandConn{Connection: conn, process: t.Command.Process}, nil
+	return &bridgeCommandConn{
+		Connection: conn,
+		writeSlot:  make(chan struct{}, 1),
+		abortWrite: func() { _ = t.Command.Process.Kill() },
+	}, nil
 }
 
 type bridgeCommandConn struct {
 	mcp.Connection
-	process *os.Process
+	writeSlot  chan struct{}
+	abortWrite func()
 }
 
-func (c bridgeCommandConn) Write(ctx context.Context, msg jsonrpc.Message) error {
-	ctx, cancel := context.WithTimeout(ctx, bridgeCallTimeout)
-	defer cancel()
+func (c *bridgeCommandConn) Write(ctx context.Context, msg jsonrpc.Message) error {
+	select {
+	case c.writeSlot <- struct{}{}:
+		defer func() { <-c.writeSlot }()
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	stop := context.AfterFunc(ctx, func() { _ = c.process.Kill() })
-	defer stop()
-	return c.Connection.Write(ctx, msg)
+
+	// Finish an active frame even if its caller disconnects. Only a stalled
+	// pipe write, not a queued or canceled request, takes down the shared child.
+	watchdog := time.AfterFunc(bridgeWriteTimeout, c.abortWrite)
+	defer watchdog.Stop()
+	return c.Connection.Write(context.WithoutCancel(ctx), msg)
+}
+
+func (c *bridgeCommandConn) Read(ctx context.Context) (jsonrpc.Message, error) {
+	msg, err := c.Connection.Read(ctx)
+	response, ok := msg.(*jsonrpc.Response)
+	if err != nil || !ok || response.Error != nil {
+		return msg, err
+	}
+	// The SDK decodes structuredContent into any using float64. Carry its JSON
+	// as a string across that decode; the bridge tool handler restores it.
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(response.Result, &fields) == nil && fields["structuredContent"] != nil {
+		fields["structuredContent"], _ = json.Marshal(string(fields["structuredContent"]))
+		response.Result, err = json.Marshal(fields)
+	}
+	return msg, err
 }

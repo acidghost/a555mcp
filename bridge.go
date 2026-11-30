@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -99,6 +100,10 @@ func newBridgeServer(calls context.Context, timeout time.Duration, upstream *mcp
 			}
 			if result.NeedsInput() {
 				return nil, errors.New("multi-round-trip tool calls are not supported")
+			}
+			// bridgeCommandConn.Read wraps structured results before SDK decoding.
+			if raw, ok := result.StructuredContent.(string); ok {
+				result.StructuredContent = json.RawMessage(raw)
 			}
 			return result, nil
 		})
