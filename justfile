@@ -34,12 +34,18 @@ smoke: build
     test "$help" = "$(./{{binary}} --help)"
     printf '%s\n' "$help" | grep -E '^  tui[[:space:]]'
     printf '%s\n' "$help" | grep -E '^  mallory[[:space:]]'
+    printf '%s\n' "$help" | grep -E '^  serve[[:space:]]'
+    printf '%s\n' "$help" | grep -E '^  inspect[[:space:]]'
     printf '%s\n' "$help" | grep -F -- '--version'
     tui_help=$(./{{binary}} tui --help)
     printf '%s\n' "$tui_help" | grep -F -- '-c, --config'
     mallory_help=$(./{{binary}} mallory --help)
     printf '%s\n' "$mallory_help" | grep -F -- '--prompt'
     printf '%s\n' "$mallory_help" | grep -F -- '--exfil'
+    serve_help=$(./{{binary}} serve --help)
+    printf '%s\n' "$serve_help" | grep -F -- '--listen'
+    printf '%s\n' "$serve_help" | grep -F -- '--allow-tool'
+    ./{{binary}} inspect --help | grep -F -- 'inspect URL'
     version_output=$(./{{binary}} --version)
     for field in '{{version}}' '{{commit_sha}}' '{{build_time}}'; do
         printf '%s\n' "$version_output" | grep -F -- "$field"

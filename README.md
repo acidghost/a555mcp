@@ -71,6 +71,35 @@ See `config-example.json` for an example. For stdio servers launched with
 Docker or Podman, pass `-i` without `-t`: a pseudo-TTY can echo JSON-RPC
 requests back to the client.
 
+## Stdio-to-HTTP bridge
+
+Run one trusted stdio MCP server and expose its tools over Streamable HTTP:
+
+```bash
+a555mcp serve --allow-tool search-bookmarks -- karakeep-mcp
+# In another terminal:
+a555mcp inspect http://127.0.0.1:8080/mcp
+```
+
+`serve` passes arguments after `--` directly to the child, without a shell. The
+child inherits the environment and working directory, and its stderr goes to
+the bridge's stderr. The bridge tries discovery first and exposes the full tool
+catalog unless `--allow-tool` is supplied. Repeat the flag for multiple exact
+names. A name missing from the startup catalog is an error.
+
+The default listener is `127.0.0.1:8080`; `--listen` overrides it. `/mcp` uses
+stateless JSON responses. `/livez` checks HTTP liveness and `/readyz` reports
+whether the tool catalog is ready to serve. The bridge exits on unexpected child
+loss; on SIGINT or SIGTERM it drains in-flight requests before stopping the
+child. Tool calls are not retried.
+
+All callers share the child's identity and credentials. The allowlist isn't
+authentication. Only expose a non-loopback listener behind an authenticated,
+trusted gateway with direct access to the bridge restricted.
+
+`inspect` prints sorted tool names, one per line, without making any tool calls.
+It doesn't follow redirects or negotiate OAuth.
+
 ## Security Research Purpose
 
 This tool demonstrates:
