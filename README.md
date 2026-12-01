@@ -100,6 +100,41 @@ trusted gateway with direct access to the bridge restricted.
 `inspect` prints sorted tool names, one per line, without making any tool calls.
 It doesn't follow redirects or negotiate OAuth.
 
+## Container image
+
+Tagged releases publish `ghcr.io/acidghost/a555mcp` for Linux AMD64 and ARM64.
+The scratch image contains only the static Go binary and runs as UID/GID
+`65532:65532`. There is no shell, `cp`, or Node runtime.
+
+To use it as an init container, mount an `emptyDir` into both containers and
+make it writable to the init container with `fsGroup`. Pin both images by
+release digest. The main container keeps its own runtime and credentials; only
+the bridge binary comes from the init image.
+
+```yaml
+# Pod spec excerpt; substitute the release digests and supply Karakeep API env vars.
+securityContext:
+  fsGroup: 65532
+volumes:
+  - name: bridge-bin
+    emptyDir: {}
+initContainers:
+  - name: install-bridge
+    image: ghcr.io/acidghost/a555mcp@sha256:<digest>
+    args: ["install", "/bridge"]
+    volumeMounts:
+      - {name: bridge-bin, mountPath: /bridge}
+containers:
+  - name: karakeep-mcp
+    image: ghcr.io/karakeep-app/karakeep-mcp@sha256:<digest>
+    command: ["/bridge/a555mcp"]
+    args: ["serve", "--listen", ":8080", "--allow-tool", "search-bookmarks", "--", "node", "/app/apps/mcp/index.js"]
+    volumeMounts:
+      - {name: bridge-bin, mountPath: /bridge, readOnly: true}
+```
+
+Keep direct access to the bridge restricted; the allowlist is not authentication.
+
 ## Security Research Purpose
 
 This tool demonstrates:
@@ -124,7 +159,7 @@ Install the tools pinned in `mise.toml` with `mise install`. If mise is not
 activated in your shell, prefix the following commands with `mise exec --`.
 
 ```bash
-just build                    # build/a555mcp
+just build                    # dist/a555mcp
 just test
 just lint
 just smoke                    # build and check the CLI without a config
@@ -135,4 +170,15 @@ Builds use the tracked `vendor/` tree. Run `just vendor` after changing Go
 dependencies. Keep your local `config.json` out of version control; use
 `config-example.json` as the template.
 
-`just build-all` builds Darwin/arm64, Linux/arm64, and Linux/amd64 binaries.
+`just build` writes the host binary to `dist/a555mcp`. `just build-all` covers
+Darwin/arm64, Linux/arm64, and Linux/amd64. `just build-image` builds a local
+`ghcr.io/acidghost/a555mcp` image for the host architecture without pushing it.
+
+## Cutting a release
+
+Run `just release-check` and `just release-snapshot` before pushing an annotated
+`vX.Y.Z` tag (or `vX.Y.Z-rc.N` for a prerelease). The workflow publishes attested
+archives and checksums to GitHub Releases. It publishes the same Linux binaries
+in a signed GHCR image with an SBOM and provenance. The workflow summary shows
+the image digest; there is no `latest` tag. Check GHCR package visibility on the
+first release before using the image without pull credentials.

@@ -1,0 +1,6 @@
+# Only the staged release binaries belong in the build context.
+**
+!dist/
+dist/*
+!dist/a555mcp-amd64
+!dist/a555mcp-arm64

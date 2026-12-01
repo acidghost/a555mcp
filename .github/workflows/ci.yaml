@@ -42,3 +42,22 @@ jobs:
 
       - name: Build and smoke-test CLI
         run: just smoke
+
+      - name: Check release configuration
+        run: just release-check
+
+      - name: Build release snapshot
+        run: just release-snapshot
+
+      - name: Smoke-test the scratch image
+        shell: bash
+        run: |
+          tar -xOzf dist/a555mcp_*_linux_amd64.tar.gz a555mcp > dist/a555mcp-amd64
+          docker build --platform linux/amd64 --tag a555mcp:ci .
+          docker run --rm a555mcp:ci --version
+          output=$(mktemp -d)
+          trap 'rm -rf "$output"' EXIT
+          docker run --rm --user "$(id -u):$(id -g)" \
+            --mount "type=bind,src=$output,dst=/out" a555mcp:ci install /out
+          test -x "$output/a555mcp"
+          cmp dist/a555mcp-amd64 "$output/a555mcp"
