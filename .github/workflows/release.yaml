@@ -7,9 +7,6 @@ on:
 
 permissions: {}
 
-env:
-  GOPROXY: "off"
-
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false

@@ -170,9 +170,9 @@ Builds use the tracked `vendor/` tree. Run `just vendor` after changing Go
 dependencies. Keep your local `config.json` out of version control; use
 `config-example.json` as the template.
 
-GoReleaser builds into `dist/`. `just build-all` covers Darwin/arm64,
-Linux/arm64, and Linux/amd64. `just build-image` builds `a555mcp:local` for the
-host architecture.
+`just build` writes the host binary to `dist/a555mcp`. `just build-all` covers
+Darwin/arm64, Linux/arm64, and Linux/amd64. `just build-image` builds a local
+`ghcr.io/acidghost/a555mcp` image for the host architecture without pushing it.
 
 ## Cutting a release
 
