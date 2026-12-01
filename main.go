@@ -23,7 +23,7 @@ func main() {
 			os.Args[0], buildVersion, buildCommit, buildDate),
 	}
 	root.SetVersionTemplate("{{.Version}}\n")
-	root.AddCommand(newTUICommand(), newMalloryCommand(), newServeCommand(), newInspectCommand())
+	root.AddCommand(newTUICommand(), newMalloryCommand(), newServeCommand(), newInspectCommand(), newInstallCommand())
 
 	if err := root.Execute(); err != nil {
 		log.Errorf("%v", err)
