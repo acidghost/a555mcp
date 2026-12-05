@@ -132,6 +132,8 @@ github.com/openai/openai-go/responses
 github.com/openai/openai-go/shared
 github.com/openai/openai-go/shared/constant
 github.com/openai/openai-go/webhooks
+# github.com/openai/openai-go/v3 v3.108.0
+## explicit; go 1.26.0
 # github.com/rivo/uniseg v0.4.8-0.20261110175422-3a370411ca06
 ## explicit; go 1.23
 github.com/rivo/uniseg
@@ -157,8 +159,8 @@ github.com/spf13/cobra
 # github.com/spf13/pflag v1.0.9
 ## explicit; go 1.12
 github.com/spf13/pflag
-# github.com/tidwall/gjson v1.14.4
-## explicit; go 1.12
+# github.com/tidwall/gjson v1.20.1
+## explicit; go 1.23
 github.com/tidwall/gjson
 # github.com/tidwall/match v1.1.1
 ## explicit; go 1.15
