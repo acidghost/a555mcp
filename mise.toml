@@ -6,7 +6,7 @@ minimum_release_age = "7d"
 [tools]
 go = "1.27.4"
 golangci-lint = "2.15.0"
-goreleaser = "2.20.2"
+goreleaser = "2.20.3"
 just = "1.59.0"
 
 [env]
