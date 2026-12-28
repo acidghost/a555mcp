@@ -7,7 +7,7 @@ minimum_release_age = "7d"
 go = "1.27.5"
 golangci-lint = "2.16.0"
 goreleaser = "2.20.6"
-just = "1.59.0"
+just = "1.60.0"
 
 [env]
 GOTOOLCHAIN = "local"
